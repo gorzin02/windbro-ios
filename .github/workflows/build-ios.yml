@@ -1,0 +1,55 @@
+name: Build WindBro iOS IPA
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install tools (Go, XcodeGen)
+        run: |
+          brew install go xcodegen
+
+      - name: Build Libbox.xcframework (sing-box)
+        run: |
+          mkdir -p Frameworks
+          git clone --depth 1 -b v1.14.4 https://github.com/SagerNet/sing-box.git
+          cd sing-box
+          make lib_install
+          make lib_ios || make lib_apple
+          cp -r Libbox.xcframework ../Frameworks/
+          cd ..
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen generate
+
+      - name: Build unsigned IPA
+        run: |
+          xcodebuild \
+            -project WindBro.xcodeproj \
+            -scheme WindBro \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/WindBro.app Payload/
+          zip -r WindBro.ipa Payload
+
+      - name: Upload WindBro.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: WindBro-iOS-IPA
+          path: WindBro.ipa
